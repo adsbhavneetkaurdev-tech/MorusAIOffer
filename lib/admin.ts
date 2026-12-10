@@ -3,9 +3,10 @@
  * Host-key protected (see requireHost). Leads are stored ONLY in the gift
  * store (Redis on Vercel) and leave it only through this dashboard / CSV.
  */
-import { isValidHostKey } from "./config";
-import { BONUS_GIFTS, PRIZES, defaultOffers, getPrize, type OfferCopy } from "./prizes";
-import { sessionPayload } from "./sessionResponse";
+import { envDefaults, isValidHostKey } from "./config";
+import { BONUS_GIFTS, defaultOffers, type OfferCopy } from "./prizes";
+import { loadSettings, sessionPayload } from "./sessionResponse";
+import { defaultSettings, prizeWithCopy, totalBonuses, type DropSettings } from "./settings";
 import type { GiftStore } from "./store";
 import type { SessionResponse } from "./types";
 
@@ -56,6 +57,9 @@ export interface AdminSummary {
   /** live wording of each bonus offer + the built-in defaults (for "Restore default") */
   offers: OfferCopy[];
   defaultOffers: OfferCopy[];
+  /** timer, jackpot rule, quantities, Morus AI prize wording (+ originals for "Restore defaults") */
+  settings: DropSettings;
+  defaultSettings: DropSettings;
   leads: AdminLead[];
   unclaimed: AdminUnclaimed[];
   generatedAt: string;
@@ -66,8 +70,14 @@ function row(id: string, label: string, quantity: number, given: number): Invent
 }
 
 export async function buildSummary(store: GiftStore): Promise<AdminSummary> {
-  const [snap, unwraps, claims] = await Promise.all([store.snapshot(), store.listUnwraps(), store.listClaims()]);
+  const [snap, unwraps, claims, settings] = await Promise.all([
+    store.snapshot(),
+    store.listUnwraps(),
+    store.listClaims(),
+    loadSettings(store),
+  ]);
   const session = await sessionPayload(store, snap);
+  const prizeLabel = (id: Parameters<typeof prizeWithCopy>[0]) => prizeWithCopy(id, settings.prizes).label;
   const offerLabel = (id: string) => session.offers.find((o) => o.id === id)?.label ?? id;
   const byDevice = new Map(unwraps.map((u) => [u.deviceId, u]));
   const claimed = new Set(claims.map((c) => c.deviceId));
@@ -87,7 +97,7 @@ export async function buildSummary(store: GiftStore): Promise<AdminSummary> {
       email: c.email,
       company: c.company,
       phone: c.phone,
-      prizeLabel: getPrize(c.prizeId).label,
+      prizeLabel: prizeLabel(c.prizeId),
       code: c.code,
       bonusLabel: c.bonusId ? offerLabel(c.bonusId) : "",
       bonusCode: c.bonusCode ?? "",
@@ -100,7 +110,7 @@ export async function buildSummary(store: GiftStore): Promise<AdminSummary> {
     .map((u) => ({
       unwrappedAt: u.createdAt.toISOString(),
       position: u.position,
-      prizeLabel: getPrize(u.prizeId).label,
+      prizeLabel: prizeLabel(u.prizeId),
       bonusLabel: u.bonusId ? offerLabel(u.bonusId) : "",
     }));
 
@@ -112,12 +122,14 @@ export async function buildSummary(store: GiftStore): Promise<AdminSummary> {
       claimed: claims.length,
       unclaimed: unclaimed.length,
       bonusesGiven,
-      bonusesTotal: BONUS_GIFTS.reduce((s, b) => s + b.quantity, 0),
+      bonusesTotal: totalBonuses(settings),
     },
-    prizes: PRIZES.map((p) => row(p.id, p.label, p.quantity, given[p.id] ?? 0)),
-    bonuses: BONUS_GIFTS.map((b) => row(b.id, offerLabel(b.id), b.quantity, given[`b:${b.id}`] ?? 0)),
+    prizes: settings.prizes.map((p) => row(p.id, p.label, p.quantity, given[p.id] ?? 0)),
+    bonuses: BONUS_GIFTS.map((b) => row(b.id, offerLabel(b.id), settings.bonusQty[b.id], given[`b:${b.id}`] ?? 0)),
     offers: session.offers,
     defaultOffers: defaultOffers(),
+    settings,
+    defaultSettings: defaultSettings(envDefaults()),
     leads,
     unclaimed,
     generatedAt: new Date().toISOString(),

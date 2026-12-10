@@ -17,10 +17,11 @@ export function pickPrize(
   issued: IssuedCounts,
   jackpotPosition: number,
   rng: () => number = Math.random,
+  quantities?: Partial<Record<PrizeId, number>>,
 ): PrizeId {
   const left = (id: PrizeId) => {
     const p = PRIZES.find((x) => x.id === id)!;
-    return Math.max(0, p.quantity - (issued[id] ?? 0));
+    return Math.max(0, (quantities?.[id] ?? p.quantity) - (issued[id] ?? 0));
   };
 
   const jackpot = PRIZES.find((p) => p.isJackpot);
@@ -55,8 +56,9 @@ export function pickBonus(
   issued: BonusIssued,
   expectedGuests: number,
   rng: () => number = Math.random,
+  quantities?: Partial<Record<BonusId, number>>,
 ): BonusId | null {
-  const pool = BONUS_GIFTS.map((b) => ({ id: b.id, left: Math.max(0, b.quantity - (issued[b.id] ?? 0)) })).filter(
+  const pool = BONUS_GIFTS.map((b) => ({ id: b.id, left: Math.max(0, (quantities?.[b.id] ?? b.quantity) - (issued[b.id] ?? 0)) })).filter(
     (b) => b.left > 0,
   );
   const left = pool.reduce((s, b) => s + b.left, 0);

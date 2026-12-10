@@ -22,7 +22,14 @@ import { randomUUID } from "crypto";
 import { pickBonus, pickPrize, type BonusIssued, type IssuedCounts } from "./allocate";
 import { generateBonusCode, generateGiftCode } from "./code";
 import { getBonus, getPrize, type BonusId, type OfferOverrides, type PrizeId } from "./prizes";
+import type { SettingsOverrides } from "./settings";
 import { createRedisStoreFromEnv } from "./store-redis";
+
+/** Custom logo uploaded from /admin (a data: URL, kept across Resets). */
+export interface StoredLogo {
+  dataUrl: string;
+  updatedAt: number;
+}
 
 export interface SessionRecord {
   id: string;
@@ -89,6 +96,8 @@ export interface ClaimInput {
 export interface AllocationConfig {
   jackpotPosition: number;
   expectedGuests: number;
+  prizeQty: Record<PrizeId, number>;
+  bonusQty: Record<BonusId, number>;
 }
 
 export interface GiftStore {
@@ -97,6 +106,10 @@ export interface GiftStore {
   snapshot(): Promise<SessionSnapshot>;
   /** Host pressed Start. Leaves a running countdown alone unless restart=true. */
   startSession(durationSeconds: number, now: Date, restart: boolean): Promise<SessionSnapshot>;
+  /** Host pressed "End now": closes a running countdown immediately. */
+  endSession(now: Date): Promise<SessionSnapshot>;
+  /** Adds time to a running countdown (negative ms shortens it, never below now). */
+  extendSession(now: Date, ms: number): Promise<SessionSnapshot>;
   /** Rehearsal reset: new session, empty unwraps (= full inventory). Old claims are archived. */
   resetSession(): Promise<SessionSnapshot>;
   /** ATOMIC. Same device -> same result. New devices rejected before Start / after endsAt. */
@@ -109,6 +122,14 @@ export interface GiftStore {
   /** Host's edits to the bonus-offer wording (NOT cleared by Reset). */
   getOfferOverrides(): Promise<OfferOverrides>;
   setOfferOverrides(o: OfferOverrides): Promise<void>;
+  /** Timer / jackpot / quantities / prize wording edited in /admin (NOT cleared by Reset). */
+  getSettings(): Promise<SettingsOverrides>;
+  setSettings(o: SettingsOverrides): Promise<void>;
+  /** Uploaded logo, or null for the built-in public/morus-logo.png. */
+  getLogo(): Promise<StoredLogo | null>;
+  /** Cheap check (no image data): 0 = built-in logo. Read on every poll. */
+  getLogoVersion(): Promise<number>;
+  setLogo(logo: StoredLogo | null): Promise<void>;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -154,6 +175,23 @@ class MemoryGiftStore implements GiftStore {
     });
   }
 
+  endSession(now: Date) {
+    return this.lock(() => {
+      if (this.session.endsAt && now < this.session.endsAt) this.session = { ...this.session, endsAt: now };
+      return this.snap();
+    });
+  }
+
+  extendSession(now: Date, ms: number) {
+    return this.lock(() => {
+      const ends = this.session.endsAt;
+      if (ends && now < ends) {
+        this.session = { ...this.session, endsAt: new Date(Math.max(now.getTime() + 1000, ends.getTime() + ms)) };
+      }
+      return this.snap();
+    });
+  }
+
   resetSession() {
     return this.lock(() => {
       this.session = { id: randomUUID(), startedAt: null, endsAt: null };
@@ -182,8 +220,8 @@ class MemoryGiftStore implements GiftStore {
       const record: UnwrapRecord = {
         sessionId: this.session.id,
         deviceId,
-        prizeId: pickPrize(position, issued, cfg.jackpotPosition),
-        bonusId: pickBonus(position, bonusIssued, cfg.expectedGuests),
+        prizeId: pickPrize(position, issued, cfg.jackpotPosition, Math.random, cfg.prizeQty),
+        bonusId: pickBonus(position, bonusIssued, cfg.expectedGuests, Math.random, cfg.bonusQty),
         position,
         createdAt: now,
       };
@@ -233,6 +271,25 @@ class MemoryGiftStore implements GiftStore {
   }
   async setOfferOverrides(o: OfferOverrides) {
     this.offerOverrides = o;
+  }
+
+  private settings: SettingsOverrides = {};
+  async getSettings() {
+    return this.settings;
+  }
+  async setSettings(o: SettingsOverrides) {
+    this.settings = o;
+  }
+
+  private logo: StoredLogo | null = null;
+  async getLogo() {
+    return this.logo;
+  }
+  async setLogo(logo: StoredLogo | null) {
+    this.logo = logo;
+  }
+  async getLogoVersion() {
+    return this.logo?.updatedAt ?? 0;
   }
 }
 

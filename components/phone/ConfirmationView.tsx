@@ -2,7 +2,7 @@
 import { m, useReducedMotion } from "framer-motion";
 import type { BonusGift, Prize } from "@/lib/prizes";
 import { CalendarIcon, CheckIcon, MailIcon } from "../Icons";
-import { LogoLabel } from "../Logo";
+import { LogoLabel, SponsorLogo } from "../Logo";
 import { LinkButton } from "../ui";
 import { PhoneShell } from "./PhoneShell";
 
@@ -71,7 +71,10 @@ export function ConfirmationView({
           >
             <span aria-hidden="true" className="absolute -left-[11px] top-1/2 h-5 w-5 -translate-y-1/2 rounded-full bg-evergreen" />
             <span aria-hidden="true" className="absolute -right-[11px] top-1/2 h-5 w-5 -translate-y-1/2 rounded-full bg-evergreen" />
-            <p className="eyebrow text-[11px] text-gold-pale">Bonus gift code</p>
+            <div className="flex items-start justify-between gap-3">
+              <p className="eyebrow pt-1 text-[11px] text-gold-pale">Bonus gift code</p>
+              <SponsorLogo logo={bonus.logo} height={bonus.logo === "brar" ? 30 : 22} />
+            </div>
             <p className="mt-1 select-all font-display text-[26px] font-bold tracking-[0.04em]">{bonusCode}</p>
             <p className="mt-0.5 text-[14px] font-medium text-cream/90">{bonus.title}</p>
             <p className="mt-0.5 text-[12px] text-gold-pale">{bonus.sponsor} · mention this code to redeem</p>

@@ -2,11 +2,12 @@
 import { AnimatePresence, animate, m, useReducedMotion } from "framer-motion";
 import { QRCodeSVG } from "qrcode.react";
 import { useEffect, useRef, useState } from "react";
-import { JACKPOT_PRIZE, PRIZES, TOTAL_BONUSES, defaultOffers, type OfferCopy } from "@/lib/prizes";
+import { PRIZES, TOTAL_BONUSES, defaultOffers, getBonus, type OfferCopy } from "@/lib/prizes";
+import type { PrizeInfo } from "@/lib/settings";
 import { formatClock } from "@/lib/useSession";
 import { GiftBox, LightRays } from "../GiftBox";
 import { ClockIcon, SparkleIcon } from "../Icons";
-import { LogoLabel } from "../Logo";
+import { LogoLabel, SponsorLogo } from "../Logo";
 import { Snow } from "../Snow";
 
 export interface ProjectorViewProps {
@@ -21,6 +22,10 @@ export interface ProjectorViewProps {
   bonusCount?: number;
   /** Live bonus-offer wording (editable in /admin) */
   offers?: OfferCopy[];
+  /** Live Morus AI prize quantities + wording (editable in /admin) */
+  prizes?: PrizeInfo[];
+  /** Total bonus gifts this round (editable in /admin) */
+  bonusTotal?: number;
   /** Preview mode: no snow animation offset issues, no live number tween */
   staticMode?: boolean;
 }
@@ -46,15 +51,17 @@ function AnimatedCount({ value, instant }: { value: number; instant?: boolean })
   return <>{shown}</>;
 }
 
-export function ProjectorView({ status, remainingMs, count, qrUrl, showJackpotBanner, showClosedOverlay, showBonusToast, bonusCount = 0, offers, staticMode }: ProjectorViewProps) {
+export function ProjectorView({ status, remainingMs, count, qrUrl, showJackpotBanner, showClosedOverlay, showBonusToast, bonusCount = 0, offers, prizes, bonusTotal = TOTAL_BONUSES, staticMode }: ProjectorViewProps) {
   const bonusOffers = offers?.length ? offers : defaultOffers();
+  const allPrizes: PrizeInfo[] = prizes?.length ? prizes : PRIZES;
+  const jackpotPrize = allPrizes.find((p) => p.isJackpot)!;
   const reduce = useReducedMotion();
   const secs = remainingMs === null ? null : Math.ceil(remainingMs / 1000);
   const live = status === "live";
   const lastMinute = live && secs !== null && secs <= 60;
   const finalTen = live && secs !== null && secs <= 10 && secs > 0;
   const closed = status === "closed";
-  const ordered = [...PRIZES].filter((p) => !p.isJackpot).sort((a, b) => a.quantity - b.quantity).reverse();
+  const ordered = allPrizes.filter((p) => !p.isJackpot && p.quantity > 0);
 
   return (
     <div className="bg-evergreen-glow relative isolate h-[1080px] w-[1920px] overflow-hidden font-sans text-cream">
@@ -78,26 +85,27 @@ export function ProjectorView({ status, remainingMs, count, qrUrl, showJackpotBa
               {p.pill}
             </li>
           ))}
-          <li className="flex h-[62px] items-center gap-3 rounded-full bg-gold px-8 text-[26px] font-bold text-ink shadow-[0_0_40px_-6px_rgba(212,168,75,0.7)]">
-            {JACKPOT_PRIZE.pill} <span className="text-[18px] tracking-[0.2em]">· JACKPOT</span>
-          </li>
+          {jackpotPrize.quantity > 0 && <li className="flex h-[62px] items-center gap-3 rounded-full bg-gold px-8 text-[26px] font-bold text-ink shadow-[0_0_40px_-6px_rgba(212,168,75,0.7)]">
+            {jackpotPrize.pill} <span className="text-[18px] tracking-[0.2em]">· JACKPOT</span>
+          </li>}
         </ul>
-        <div className="mt-7">
+        {bonusTotal > 0 && <div className="mt-7">
           <p className="eyebrow flex items-center gap-2.5 text-[19px] tracking-[0.24em] text-gold-light">
-            <SparkleIcon size={22} className="text-gold" /> Plus {TOTAL_BONUSES} bonus gifts
+            <SparkleIcon size={22} className="text-gold" /> Plus {bonusTotal} bonus {bonusTotal === 1 ? "gift" : "gifts"}
           </p>
           <ul className="mt-3 grid grid-cols-3 gap-4" aria-label="Bonus gifts">
             {bonusOffers.map((o) => (
               <li
                 key={o.id}
-                className="flex min-h-[104px] flex-col justify-center rounded-[22px] border-2 border-gold/70 bg-cranberry px-6 py-3 shadow-[0_14px_34px_-16px_rgba(0,0,0,0.6)]"
+                className="flex flex-col items-start rounded-[22px] border-2 border-gold/70 bg-cranberry px-5 py-3.5 shadow-[0_14px_34px_-16px_rgba(0,0,0,0.6)]"
               >
-                <span className="font-display text-[27px] font-bold leading-[1.1] text-cream">{o.short}</span>
-                <span className="mt-1.5 text-[18px] font-semibold leading-tight text-gold-pale">{o.sponsor}</span>
+                <SponsorLogo logo={getBonus(o.id).logo} height={getBonus(o.id).logo === "brar" ? 56 : 38} />
+                <span className="mt-2.5 font-display text-[26px] font-bold leading-[1.1] text-cream">{o.short}</span>
+                <span className="mt-1 text-[17px] font-semibold leading-tight text-gold-pale">{o.sponsor}</span>
               </li>
             ))}
           </ul>
-        </div>
+        </div>}
 
         <div className="relative mt-7 flex items-baseline gap-5" aria-live="polite">
           <m.span
@@ -123,7 +131,7 @@ export function ProjectorView({ status, remainingMs, count, qrUrl, showJackpotBa
               >
                 <SparkleIcon size={26} className="text-gold-pale" /> Bonus gift unwrapped!
                 <span className="text-[20px] font-semibold text-gold-pale">
-                  {bonusCount} of {TOTAL_BONUSES}
+                  {bonusCount} of {bonusTotal}
                 </span>
               </m.span>
             )}
@@ -261,7 +269,7 @@ export function ProjectorView({ status, remainingMs, count, qrUrl, showJackpotBa
                 <p className="font-display text-[96px] font-bold leading-none tracking-[0.02em]">
                   <span className={staticMode ? "text-gold-pale" : "gold-shimmer"}>JACKPOT CLAIMED!</span>
                 </p>
-                <p className="mt-3 text-[34px] font-medium text-cream">Someone just unwrapped {JACKPOT_PRIZE.label.replace(":", " ·")}</p>
+                <p className="mt-3 text-[34px] font-medium text-cream">Someone just unwrapped {jackpotPrize.label.replace(":", " ·")}</p>
               </div>
             </div>
           </m.div>

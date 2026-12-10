@@ -8,7 +8,10 @@ import type { AdminSummary, InventoryRow } from "@/lib/admin";
 import { formatClock } from "@/lib/useSession";
 import { DownloadIcon, ResetIcon } from "../Icons";
 import { LogoLabel } from "../Logo";
+import { DropControls } from "./DropControls";
+import { LogoEditor } from "./LogoEditor";
 import { OffersEditor } from "./OffersEditor";
+import { SettingsEditor } from "./SettingsEditor";
 
 const KEY_STORE = "giftdrop:adminKey";
 
@@ -125,7 +128,7 @@ export function AdminDashboard() {
         >
           <LogoLabel height={30} />
           <h1 className="mt-5 font-display text-[28px] font-bold leading-tight text-evergreen">Gift drop dashboard</h1>
-          <p className="mt-1 text-[15px] text-[#5c5747]">Enter the host key to see the leads.</p>
+          <p className="mt-1 text-[15px] text-[#5c5747]">Enter the host key to run the drop and see the leads.</p>
           <label htmlFor="hostkey" className="mt-5 block text-[14px] font-semibold">
             Host key
           </label>
@@ -149,7 +152,7 @@ export function AdminDashboard() {
   /* ------------------------------ dashboard ------------------------------- */
   const s = data?.session;
   const remaining = s?.endsAt ? Math.max(0, Date.parse(s.endsAt) - s.serverNow) : null;
-  const statusText = !s ? "Loading…" : s.status === "waiting" ? "Not started" : s.status === "live" ? `Live · ${formatClock(remaining)} left` : "Closed";
+  const statusText = !s ? "Loading…" : s.status === "waiting" ? "Not started" : s.status === "live" ? "Live" : "Closed";
 
   return (
     <div className="min-h-[100dvh] bg-cream-deep text-ink">
@@ -158,7 +161,7 @@ export function AdminDashboard() {
           <LogoLabel height={28} />
           <div className="mr-auto">
             <p className="eyebrow text-[11px] text-gold-light">Christmas gift drop</p>
-            <h1 className="font-display text-[24px] font-bold leading-tight">Leads dashboard</h1>
+            <h1 className="font-display text-[24px] font-bold leading-tight">Gift drop dashboard</h1>
           </div>
           <span
             className={`inline-flex h-9 items-center rounded-full px-4 text-[14px] font-semibold ${
@@ -206,8 +209,19 @@ export function AdminDashboard() {
           </p>
         )}
 
+        {data && key && (
+          <DropControls
+            session={data.session}
+            hostKey={key}
+            onChange={(session) => {
+              setData((d) => (d ? { ...d, session } : d));
+              load(key);
+            }}
+          />
+        )}
+
         {/* stats */}
-        <section className="grid grid-cols-2 gap-3 md:grid-cols-4" aria-label="Totals">
+        <section className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-4" aria-label="Totals">
           <Stat label="Gifts unwrapped" value={data?.totals.unwrapped} />
           <Stat label="Leads (claimed)" value={data?.totals.claimed} accent />
           <Stat label="Unwrapped, not claimed" value={data?.totals.unclaimed} />
@@ -225,6 +239,18 @@ export function AdminDashboard() {
         </section>
 
         {data && key && (
+          <SettingsEditor
+            settings={data.settings}
+            defaults={data.defaultSettings}
+            prizeInventory={data.prizes}
+            bonusInventory={data.bonuses}
+            offers={data.offers}
+            hostKey={key}
+            onSaved={() => load(key)}
+          />
+        )}
+
+        {data && key && (
           <OffersEditor
             offers={data.offers}
             defaults={data.defaultOffers}
@@ -236,6 +262,8 @@ export function AdminDashboard() {
             }}
           />
         )}
+
+        {data && key && <LogoEditor hostKey={key} logoVersion={data.session.logoVersion} onSaved={() => load(key)} />}
 
         {/* leads */}
         <section className="mt-6 rounded-3xl bg-white p-4 shadow-[0_1px_0_rgba(0,0,0,0.05)] sm:p-6">

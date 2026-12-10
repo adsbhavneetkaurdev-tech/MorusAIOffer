@@ -1,6 +1,6 @@
 import { isValidHostKey, serverConfig } from "@/lib/config";
 import { fail, ok, readJson } from "@/lib/http";
-import { sessionPayload } from "@/lib/sessionResponse";
+import { loadSettings, sessionPayload } from "@/lib/sessionResponse";
 import { getStore } from "@/lib/store";
 import type { SessionResponse } from "@/lib/types";
 
@@ -15,13 +15,12 @@ export async function POST(req: Request) {
   const body = await readJson(req);
   if (!body || !isValidHostKey(body.hostKey)) return fail(401, "unauthorized", "Wrong host key: check the ?host= part of the projector address.");
 
-  const requested = Number(body.durationSeconds);
-  const duration = Number.isFinite(requested) && requested > 0
-    ? Math.min(7200, Math.max(10, Math.round(requested)))
-    : serverConfig.countdownSeconds;
-
   try {
     const store = getStore();
+    const requested = Number(body.durationSeconds);
+    const duration = Number.isFinite(requested) && requested > 0
+      ? Math.min(7200, Math.max(10, Math.round(requested)))
+      : (await loadSettings(store)).countdownMinutes * 60;
     const now = new Date();
     const snap = await store.startSession(duration, now, body.restart === true);
     return ok<SessionResponse>(await sessionPayload(store, snap, now));

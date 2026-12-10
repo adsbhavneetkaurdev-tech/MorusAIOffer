@@ -1,6 +1,7 @@
-import { serverConfig } from "@/lib/config";
 import { fail, ok, readJson } from "@/lib/http";
-import { getPrize, mergeOffers } from "@/lib/prizes";
+import { mergeOffers, type PrizeId } from "@/lib/prizes";
+import { prizeWithCopy } from "@/lib/settings";
+import { loadSettings } from "@/lib/sessionResponse";
 import { getStore } from "@/lib/store";
 import type { UnwrapResponse } from "@/lib/types";
 import { DEVICE_ID_RE } from "@/lib/validation";
@@ -19,11 +20,16 @@ export async function POST(req: Request) {
     return fail(400, "invalid_request", "Missing or invalid deviceId.");
   }
 
+  const store = getStore();
   let result;
+  let settings;
   try {
-    result = await getStore().unwrap(deviceId, new Date(), {
-      jackpotPosition: serverConfig.jackpotPosition,
-      expectedGuests: serverConfig.expectedGuests,
+    settings = await loadSettings(store);
+    result = await store.unwrap(deviceId, new Date(), {
+      jackpotPosition: settings.jackpotPosition,
+      expectedGuests: settings.expectedGuests,
+      prizeQty: Object.fromEntries(settings.prizes.map((p) => [p.id, p.quantity])) as Record<PrizeId, number>,
+      bonusQty: settings.bonusQty,
     });
   } catch (err) {
     console.error("[unwrap] store error", err);
@@ -36,8 +42,8 @@ export async function POST(req: Request) {
   }
 
   const { unwrap, existingClaim } = result;
-  const offers = mergeOffers(await getStore().getOfferOverrides().catch(() => ({})));
-  const prize = getPrize(unwrap.prizeId);
+  const offers = mergeOffers(await store.getOfferOverrides().catch(() => ({})));
+  const prize = prizeWithCopy(unwrap.prizeId, settings.prizes);
   return ok<UnwrapResponse>({
     sessionId: unwrap.sessionId,
     prizeId: prize.id,

@@ -96,6 +96,8 @@ export const JACKPOT_PRIZE = PRIZES.find((p) => p.isJackpot)!;
  * using EXPECTED_GUESTS (env, default 120). If more people show up than
  * expected, the remaining bonuses go to the next unwraps. Max one bonus each.
  */
+import type { SponsorLogoId } from "./brand";
+
 export type BonusId = "appraisal" | "lawyer" | "inspection";
 
 export interface BonusGift {
@@ -113,6 +115,8 @@ export interface BonusGift {
   short: string;
   /** who provides it */
   sponsor: string;
+  /** partner logo (lib/brand.ts SPONSOR_LOGOS) */
+  logo: SponsorLogoId;
 }
 
 export const BONUS_GIFTS: BonusGift[] = [
@@ -125,6 +129,7 @@ export const BONUS_GIFTS: BonusGift[] = [
     detail: "Bring your next client to Brar Mortgages and we'll pay the appraisal fee.",
     short: "Appraisal fee paid",
     sponsor: "Brar Mortgages",
+    logo: "brar",
   },
   {
     id: "lawyer",
@@ -135,6 +140,7 @@ export const BONUS_GIFTS: BonusGift[] = [
     detail: "Half off the legal fees on your client's next deal.",
     short: "50% off lawyer fees",
     sponsor: "Courtesy of Brar Mortgages",
+    logo: "brar",
   },
   {
     id: "inspection",
@@ -145,6 +151,7 @@ export const BONUS_GIFTS: BonusGift[] = [
     detail: "Half off a home inspection with Goodwill Inspections.",
     short: "50% off a home inspection",
     sponsor: "Goodwill Inspections",
+    logo: "goodwill",
   },
 ];
 

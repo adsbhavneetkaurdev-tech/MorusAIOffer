@@ -4,8 +4,15 @@
  * PNG) so the layout reserves the exact space and nothing shifts on load.
  */
 export const LOGO_SRC = "/morus-logo.png";
-export const LOGO_WIDTH = 460;
-export const LOGO_HEIGHT = 160;
+export const LOGO_WIDTH = 786;
+export const LOGO_HEIGHT = 200;
+
+/** Partner logos shown on the bonus offers (always on a cream label). */
+export const SPONSOR_LOGOS = {
+  brar: { src: "/brar-logo.png", width: 304, height: 240, alt: "Brar Mortgages" },
+  goodwill: { src: "/goodwill-logo.png", width: 462, height: 182, alt: "Goodwill Home Inspections" },
+} as const;
+export type SponsorLogoId = keyof typeof SPONSOR_LOGOS;
 
 export const COLORS = {
   evergreen: "#0F3D2E",

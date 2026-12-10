@@ -5,8 +5,9 @@
  */
 import { useEffect, useState } from "react";
 import type { InventoryRow } from "@/lib/admin";
-import { EDITABLE_OFFER_FIELDS, OFFER_FIELD_LIMITS, type EditableOfferField, type OfferCopy } from "@/lib/prizes";
+import { BONUS_GIFTS, EDITABLE_OFFER_FIELDS, OFFER_FIELD_LIMITS, type EditableOfferField, type OfferCopy } from "@/lib/prizes";
 import { SparkleIcon } from "../Icons";
+import { SponsorLogo } from "../Logo";
 
 const FIELDS: { key: EditableOfferField; label: string; hint: string; multiline?: boolean }[] = [
   { key: "short", label: "On the projector", hint: "Short name on the big screen" },
@@ -121,6 +122,7 @@ function OfferCard({
     >
       <div className="flex items-start justify-between gap-3">
         <div>
+          <SponsorLogo logo={BONUS_GIFTS.find((b) => b.id === offer.id)!.logo} height={30} className="mb-2 border border-[#EFE7D6]" />
           <p className="eyebrow text-[11px] text-[#7a5d1e]">{def.sponsor}</p>
           <p className="font-display text-[18px] font-bold text-evergreen">{def.short}</p>
         </div>

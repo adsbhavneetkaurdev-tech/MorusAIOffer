@@ -25,9 +25,11 @@ import type {
   ClaimRecord,
   GiftStore,
   SessionSnapshot,
+  StoredLogo,
   UnwrapOutcome,
   UnwrapRecord,
 } from "./store";
+import type { SettingsOverrides } from "./settings";
 
 /** Minimal client surface, so tests can run the same code on a local redis-server. */
 export interface RedisLike {
@@ -37,6 +39,7 @@ export interface RedisLike {
   rename(from: string, to: string): Promise<unknown>;
   get(key: string): Promise<string | null>;
   set(key: string, value: string): Promise<unknown>;
+  del(key: string): Promise<unknown>;
 }
 
 const PRELUDE = `
@@ -60,6 +63,18 @@ local now = tonumber(ARGV[2])
 local ends = tonumber(redis.call('HGET', KEYS[1], 'endsAt') or '')
 if (not ends) or now >= ends or ARGV[4] == '1' then
   redis.call('HSET', KEYS[1], 'startedAt', ARGV[2], 'endsAt', string.format('%.0f', now + tonumber(ARGV[3])))
+end
+return state()`;
+
+// ARGV: newId, now, 'end' | 'extend', ms
+const ADJUST = `${PRELUDE}
+ensure(ARGV[1])
+local now = tonumber(ARGV[2])
+local ends = tonumber(redis.call('HGET', KEYS[1], 'endsAt') or '')
+if ends and now < ends then
+  local nextEnds = now
+  if ARGV[3] == 'extend' then nextEnds = math.max(now + 1000, ends + tonumber(ARGV[4])) end
+  redis.call('HSET', KEYS[1], 'endsAt', string.format('%.0f', nextEnds))
 end
 return state()`;
 
@@ -163,8 +178,10 @@ local enc = cjson.encode(claim)
 redis.call('HSET', KEYS[4], dev, enc)
 return { 'new', enc }`;
 
-const PRIZES_ARG = JSON.stringify(PRIZES.map((p) => ({ id: p.id, q: p.quantity, j: p.isJackpot })));
-const BONUSES_ARG = JSON.stringify(BONUS_GIFTS.map((b) => ({ id: b.id, q: b.quantity })));
+const prizesArg = (cfg: AllocationConfig) =>
+  JSON.stringify(PRIZES.map((p) => ({ id: p.id, q: cfg.prizeQty[p.id] ?? p.quantity, j: p.isJackpot })));
+const bonusesArg = (cfg: AllocationConfig) =>
+  JSON.stringify(BONUS_GIFTS.map((b) => ({ id: b.id, q: cfg.bonusQty[b.id] ?? b.quantity })));
 const PRIZE_PREFIXES = JSON.stringify(Object.fromEntries(PRIZES.map((p) => [p.id, p.codePrefix])));
 const BONUS_PREFIXES = JSON.stringify(Object.fromEntries(BONUS_GIFTS.map((b) => [b.id, b.codePrefix])));
 
@@ -230,6 +247,14 @@ export class RedisGiftStore implements GiftStore {
     return toSnapshot(await this.run(START, [randomUUID(), now.getTime(), durationSeconds * 1000, restart ? "1" : "0"]));
   }
 
+  async endSession(now: Date) {
+    return toSnapshot(await this.run(ADJUST, [randomUUID(), now.getTime(), "end", 0]));
+  }
+
+  async extendSession(now: Date, ms: number) {
+    return toSnapshot(await this.run(ADJUST, [randomUUID(), now.getTime(), "extend", Math.round(ms)]));
+  }
+
   async resetSession() {
     // Keep a copy of any leads before wiping (an accidental reset must never lose them).
     const { session } = await this.snapshot();
@@ -246,8 +271,8 @@ export class RedisGiftStore implements GiftStore {
       now.getTime(),
       deviceId,
       cfg.jackpotPosition,
-      PRIZES_ARG,
-      BONUSES_ARG,
+      prizesArg(cfg),
+      bonusesArg(cfg),
       cfg.expectedGuests,
       Math.random(),
       Math.random(),
@@ -304,6 +329,42 @@ export class RedisGiftStore implements GiftStore {
     await this.redis.set(`${this.prefix}:offer-copy`, JSON.stringify(o));
   }
 
+  private async getJson<T>(name: string): Promise<T | null> {
+    const raw = await this.redis.get(`${this.prefix}:${name}`);
+    if (!raw) return null;
+    try {
+      return JSON.parse(String(raw)) as T;
+    } catch {
+      return null;
+    }
+  }
+
+  async getSettings(): Promise<SettingsOverrides> {
+    return (await this.getJson<SettingsOverrides>("settings")) ?? {};
+  }
+
+  async setSettings(o: SettingsOverrides) {
+    await this.redis.set(`${this.prefix}:settings`, JSON.stringify(o));
+  }
+
+  async getLogo(): Promise<StoredLogo | null> {
+    return this.getJson<StoredLogo>("logo");
+  }
+
+  async setLogo(logo: StoredLogo | null) {
+    if (logo) {
+      await this.redis.set(`${this.prefix}:logo`, JSON.stringify(logo));
+      await this.redis.set(`${this.prefix}:logo-version`, String(logo.updatedAt));
+    } else {
+      await this.redis.del(`${this.prefix}:logo`);
+      await this.redis.del(`${this.prefix}:logo-version`);
+    }
+  }
+
+  async getLogoVersion() {
+    return Number(await this.redis.get(`${this.prefix}:logo-version`)) || 0;
+  }
+
   async listUnwraps() {
     return (await this.redis.hvals(this.keys[1])).map((j) => parseUnwrap(String(j)));
   }
@@ -321,6 +382,7 @@ export function createRedisStoreFromEnv(): RedisGiftStore | null {
     rename: (a, b) => client.rename(a, b),
     get: (key) => client.get<string>(key),
     set: (key, value) => client.set(key, value),
+    del: (key) => client.del(key),
   };
   return new RedisGiftStore(adapter, process.env.GIFT_DROP_KEY_PREFIX || "giftdrop");
 }

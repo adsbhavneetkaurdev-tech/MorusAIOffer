@@ -20,14 +20,18 @@ The host shows a QR code and a 10-minute countdown on the projector. Guests scan
 | `/` | Phone experience: waiting → unwrap → reveal → claim form → confirmation (or closed) |
 | `/screen` | Projector screen (1920×1080, scales to any 16:9). Add `?host=HOST_KEY` for host controls |
 | `/preview` | Every screen and state side by side, for design review (no API calls) |
-| `/admin` | **Leads dashboard**: live totals, inventory left, every lead, search, **Export CSV**. Needs the host key |
-| `GET /api/session` | `{ sessionId, status, endsAt, claimedCount, jackpotUnwrapped, bonusCount, bonusTotal, storeKind, serverNow }` |
+| `/admin` | **Gift drop dashboard**: start / end / extend / reset the drop, edit the timer, jackpot rule, quantities, prize and bonus wording, upload the logo, see every lead and **Export CSV**. Needs the host key |
+| `GET /api/session` | `{ sessionId, status, endsAt, claimedCount, jackpotUnwrapped, bonusCount, bonusTotal, offers, prizes, countdownSeconds, logoVersion, storeKind, serverNow }` |
 | `POST /api/session/start` | `{ durationSeconds?, hostKey, restart? }`: starts the countdown (host only) |
 | `POST /api/session/reset` | `{ hostKey }`: new session, full inventory (host only, for rehearsals) |
 | `POST /api/unwrap` | `{ deviceId }` → `{ prizeId, prizeLabel, isJackpot, position, sessionId, bonusId, bonusLabel, code?, bonusCode? }` |
 | `POST /api/claim` | `{ deviceId, name, email, company, phone, consent }` → `{ code, bonusCode? }` |
 | `GET /api/admin/summary` | Dashboard data (header `x-host-key`) |
 | `PUT /api/admin/offers` | Save the wording of one bonus offer: `{ id, copy: { short, title, detail, sponsor, label } }` or `{ id, restoreDefault: true }` (header `x-host-key`) |
+| `POST /api/admin/drop` | `{ action: "start" \| "restart" \| "end" \| "extend" \| "reset", minutes? }` (header `x-host-key`) |
+| `PUT /api/admin/settings` | `{ settings: { countdownMinutes, jackpotPosition, expectedGuests, prizes, bonusQty } }` or `{ restoreDefault: true }` (header `x-host-key`) |
+| `PUT /api/admin/logo` / `DELETE` | `{ dataUrl }` upload a logo / go back to the built-in one (header `x-host-key`) |
+| `GET /api/logo` | The current logo (uploaded one, else `public/morus-logo.png`) |
 | `GET /api/admin/leads` | CSV export of every lead this round (header `x-host-key`, or `?hostKey=`) |
 
 Notes:
@@ -65,8 +69,8 @@ To test on a phone with a real QR code, set `NEXT_PUBLIC_SITE_URL` to your LAN U
 |---|---|---|
 | `NEXT_PUBLIC_SITE_URL` | `https://gift-drop.vercel.app` | The QR code points here |
 | `HOST_KEY` | long random string | Protects start/reset and the admin dashboard. Required in production |
-| `NEXT_PUBLIC_COUNTDOWN_SECONDS` | `600` | Countdown length |
-| `JACKPOT_POSITION` | `7` | The Nth unique person to unwrap gets the jackpot |
+| `NEXT_PUBLIC_COUNTDOWN_SECONDS` | `600` | Default countdown length (can be changed in `/admin`) |
+| `JACKPOT_POSITION` | `7` | Default: the Nth unique person to unwrap gets the jackpot (can be changed in `/admin`) |
 | `BOOKING_URL` | `https://calendar.app.google/5RWsSL6BKcm3Wzxx6` | "Book my setup call" button |
 | `CONTACT_EMAIL` | `info@morusai.com` | Shown on the confirmation and closed screens |
 | `CLAIM_GRACE_MINUTES` | `30` (optional) | How long after the countdown ends people who already unwrapped can still submit the form |
@@ -104,13 +108,22 @@ Fix: connect Upstash Redis (step 5 above) and redeploy. The red warning in the h
 2. Press **F** for fullscreen.
 3. Check the sound: click anywhere once (browsers block audio until a click), then set the level with the volume slider in the host bar (bottom-right; it fades until you hover over it).
 4. Guests can scan early: their phones show "The gift drop starts soon, keep this page open".
-5. Press **Start the gift drop**. The countdown starts on the projector and every phone, and waiting phones switch to the unwrap screen automatically.
+5. Press **Start the gift drop**, either in the host bar on the projector or in **Drop controls** at the top of `/admin` (handy from a phone or a second laptop). The countdown starts on the projector and every phone, and waiting phones switch to the unwrap screen automatically.
 6. The last 60 seconds pulse, and the last 10 seconds show a giant number with sleigh bells. At zero, "Gifts are wrapped up!" appears with confetti and a closing chime.
 7. Watch the leads come in at `/admin` (the list icon in the host bar opens it in a new tab). After the event, click **Export CSV** there.
 
-### Leads dashboard (`/admin`)
+### Gift drop dashboard (`/admin`)
 
 Open `https://<your-domain>/admin` and enter the `HOST_KEY` (or use the host-bar button, which signs you in automatically). The key stays only in that browser tab. The dashboard refreshes every 10 seconds and shows:
+
+- **Drop controls** (top): the live status and countdown, and the buttons to run the drop:
+  - before the start: set the minutes and press **Start the gift drop**;
+  - while live: **+ 1 min**, **+ 5 min**, **− 1 min**, **Restart timer** (back to the full length, gifts already given stay) and **End now** (asks to confirm);
+  - after it closes: **Reopen for N min**;
+  - always: **Reset for a new round** (asks to confirm) and **Open projector screen**.
+  The projector follows within about 3 seconds, phones within about 5.
+- **Drop settings & Morus AI prizes**: countdown length, which person number wins the jackpot, expected guests (spreads the bonus gifts), and for each Morus AI prize its quantity and wording (big reveal text, phone pill, projector pill, name in leads & CSV). Also the quantity of each bonus gift. Saved settings are kept after a Reset; a quantity can't be set below what was already given this round. **Restore defaults** goes back to the values in `lib/prizes.ts` and the env vars.
+- **Logo**: upload the real Morus AI logo (PNG with a transparent background, or SVG, up to 500 KB; bigger images are shrunk automatically). It replaces the logo on the phones, the projector and the dashboard within about a minute. **Use the built-in logo** undoes it.
 
 - totals: gifts unwrapped, leads claimed, unwrapped but not claimed, and bonus gifts given;
 - what's left of each Morus AI prize and each bonus gift;
@@ -128,7 +141,7 @@ Open `https://<your-domain>/admin` and enter the `HOST_KEY` (or use the host-bar
 
 ### Rehearsal and reset
 
-Do a full run-through with a short timer, then press **Reset** in the host bar (it asks you to confirm). Reset clears the countdown and all unwraps, and restores the full prize and bonus inventory. Claims from the old round are not deleted: they are moved to `giftdrop:archive:<sessionId>:claims` in Redis, so an accidental reset never loses leads. Phones used in the rehearsal automatically forget their old gift, because the session ID changes.
+Do a full run-through with a short timer, then press **Reset for a new round** in `/admin` or **Reset** in the projector host bar (both ask you to confirm). Reset clears the countdown and all unwraps, and restores the full prize and bonus inventory. Claims from the old round are not deleted: they are moved to `giftdrop:archive:<sessionId>:claims` in Redis, so an accidental reset never loses leads. Phones used in the rehearsal automatically forget their old gift, because the session ID changes.
 
 You can also reset from a terminal:
 
@@ -186,7 +199,9 @@ Everyone always gets exactly **one** Morus AI prize. A lucky few **also** get on
 
 ## Logo
 
-`public/morus-logo.png` is a **placeholder**. Replace it with the real logo under the same filename. If the real file has different proportions, update `LOGO_WIDTH` and `LOGO_HEIGHT` in `lib/brand.ts` so space is reserved correctly. On dark backgrounds the logo always sits on a cream label (`components/Logo.tsx`).
+The easiest way to use the real logo is **/admin → Logo → Choose image… → Use this logo**: no redeploy needed. Every screen loads the logo from `/api/logo`, which serves the uploaded one or falls back to `public/morus-logo.png` (the official Morus AI by Le Techie logo). To change the built-in logo, replace `public/morus-logo.png` and update `LOGO_WIDTH` / `LOGO_HEIGHT` in `lib/brand.ts`.
+
+Partner logos for the bonus offers live in `public/brar-logo.png` and `public/goodwill-logo.png` (transparent backgrounds, set in `SPONSOR_LOGOS` in `lib/brand.ts`; each bonus picks one with `logo` in `BONUS_GIFTS`). They appear on the phone's bonus card, the bonus code coupon, the projector's bonus tiles and the admin offers editor, always on a cream label. On dark backgrounds the logo always sits on a cream label (`components/Logo.tsx`).
 
 ---
 
@@ -294,15 +309,16 @@ app/
   page.tsx                 phone experience
   screen/page.tsx          projector
   preview/page.tsx         all states side by side
-  admin/page.tsx           leads dashboard + CSV export
-  api/...                  session, start, reset, unwrap, claim, admin/summary, admin/leads
+  admin/page.tsx           dashboard: drop controls, settings, offers, logo, leads + CSV
+  api/...                  session, start, reset, unwrap, claim, logo, admin/{summary,leads,drop,settings,offers,logo}
 components/
   phone/*                  PhoneApp (state machine) + presentational views
   projector/*              ProjectorScreen (logic), ProjectorView, ScaledStage
-  admin/AdminDashboard.tsx the /admin page
+  admin/AdminDashboard.tsx the /admin page (+ DropControls, SettingsEditor, OffersEditor, LogoEditor)
   GiftBox.tsx Snow.tsx Logo.tsx Icons.tsx ui.tsx
 lib/
-  prizes.ts      prize inventory + rules config
+  prizes.ts      prize inventory + rules config (defaults)
+  settings.ts    host-editable settings (timer, jackpot, quantities, prize wording)
   allocate.ts    pure prize-picking rule
   store.ts       GiftStore interface + in-memory store (dev)
   store-redis.ts shared atomic store on Upstash Redis (Lua scripts)

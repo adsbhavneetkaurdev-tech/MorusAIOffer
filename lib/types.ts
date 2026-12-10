@@ -4,6 +4,7 @@
  * every place that needs updating.
  */
 import type { BonusId, OfferCopy, PrizeId } from "./prizes";
+import type { PrizeInfo } from "./settings";
 
 export type SessionStatus = "waiting" | "live" | "closed";
 
@@ -23,6 +24,12 @@ export interface SessionResponse {
   bonusTotal: number;
   /** Live wording of the bonus offers (editable in /admin). */
   offers: OfferCopy[];
+  /** Live quantities + wording of the Morus AI prizes (editable in /admin). */
+  prizes: PrizeInfo[];
+  /** Countdown length used when the host presses Start (editable in /admin). */
+  countdownSeconds: number;
+  /** Changes when a new logo is uploaded in /admin (0 = built-in logo). */
+  logoVersion: number;
   /**
    * "redis" = shared store (safe on Vercel). "memory" = one server's memory:
    * fine locally, NOT safe on Vercel (the host screen shows a warning).

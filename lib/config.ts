@@ -31,6 +31,15 @@ export const serverConfig = {
   },
 };
 
+/** Env-based defaults for the settings the host can change in /admin. */
+export function envDefaults() {
+  return {
+    countdownSeconds: serverConfig.countdownSeconds,
+    jackpotPosition: serverConfig.jackpotPosition,
+    expectedGuests: serverConfig.expectedGuests,
+  };
+}
+
 export const publicConfig = {
   get siteUrl() {
     return (process.env.NEXT_PUBLIC_SITE_URL || "").replace(/\/$/, "");

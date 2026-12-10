@@ -12,7 +12,8 @@ import { api, ApiRequestError, withRetry } from "@/lib/api";
 import { preloadConfetti } from "@/lib/confetti";
 import type { PublicConfig } from "@/lib/config";
 import { clearResult, getDeviceId, loadResult, loadSoundPref, saveResult, saveSoundPref, type CachedResult } from "@/lib/device";
-import { bonusWithCopy, getPrize } from "@/lib/prizes";
+import { bonusWithCopy } from "@/lib/prizes";
+import { prizeWithCopy } from "@/lib/settings";
 import { sound } from "@/lib/sound";
 import { useSession } from "@/lib/useSession";
 import type { BoxPhase } from "../GiftBox";
@@ -28,7 +29,7 @@ import { UnwrapView, WaitingView } from "./UnwrapView";
 type View = "boot" | "waiting" | "ready" | "reveal" | "form" | "confirmed" | "closed";
 
 export function PhoneApp({ config }: { config: PublicConfig }) {
-  const session = useSession((d) => (!d || d.status === "waiting" ? 3000 : 15000));
+  const session = useSession((d) => (!d || d.status === "waiting" ? 3000 : d.status === "live" ? 5000 : 15000));
   const [view, setView] = useState<View>("boot");
   const [result, setResult] = useState<CachedResult | null>(null);
   const [opening, setOpening] = useState(false);
@@ -147,7 +148,7 @@ export function PhoneApp({ config }: { config: PublicConfig }) {
   );
 
   const corner = <SoundToggle on={soundOn} onToggle={toggleSound} />;
-  const prize = result ? getPrize(result.prizeId) : null;
+  const prize = result ? prizeWithCopy(result.prizeId, data?.prizes) : null;
   // Live wording from /admin (falls back to lib/prizes.ts defaults).
   const bonus = result?.bonusId ? bonusWithCopy(result.bonusId, data?.offers) : null;
 

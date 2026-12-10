@@ -8,7 +8,6 @@ import { DownloadIcon, ExpandIcon, PlayIcon, ResetIcon, SpeakerOffIcon, SpeakerO
 import { ProjectorView } from "./ProjectorView";
 import { ScaledStage } from "./ScaledStage";
 
-const COUNTDOWN = Number(process.env.NEXT_PUBLIC_COUNTDOWN_SECONDS) || 600;
 
 function toggleFullscreen() {
   const d = document as Document & { webkitFullscreenElement?: Element; webkitExitFullscreen?: () => void };
@@ -156,7 +155,8 @@ export function ProjectorScreen() {
     setBusy(true);
     setHostMsg(null);
     try {
-      session.setData(await api.startSession(hostKey, COUNTDOWN));
+      // No duration: the server uses the countdown length saved in /admin.
+      session.setData(await api.startSession(hostKey));
       sound.sparkle();
     } catch (e) {
       setHostMsg(e instanceof ApiRequestError ? e.body.message : "Could not reach the server.");
@@ -196,6 +196,8 @@ export function ProjectorScreen() {
           showBonusToast={bonusToast}
           bonusCount={data?.bonusCount ?? 0}
           offers={data?.offers}
+          prizes={data?.prizes}
+          bonusTotal={data?.bonusTotal}
         />
       </ScaledStage>
 
