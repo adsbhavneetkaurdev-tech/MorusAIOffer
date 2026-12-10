@@ -1,0 +1,95 @@
+@import "tailwindcss";
+
+@theme {
+  --color-evergreen: #0f3d2e;
+  --color-evergreen-deep: #0a2e22;
+  --color-evergreen-line: #3f6e5c;
+  --color-cranberry: #b3202e;
+  --color-cranberry-dark: #8e1824;
+  --color-cranberry-light: #c8303e;
+  --color-gold: #d4a84b;
+  --color-gold-light: #e2bc63;
+  --color-gold-pale: #f3d58c;
+  --color-cream: #fbf6ec;
+  --color-cream-deep: #f2e9d6;
+  --color-ink: #1b1a12;
+  --color-mist: #d7e6dd;
+  --color-mist-dim: #b7cfc2;
+
+  --font-display: var(--font-fraunces), Georgia, "Times New Roman", serif;
+  --font-sans: var(--font-inter), system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    background: var(--color-evergreen);
+    color: var(--color-cream);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-gold-pale);
+    outline-offset: 3px;
+  }
+  button {
+    cursor: pointer;
+  }
+}
+
+@layer utilities {
+  .eyebrow {
+    font-family: var(--font-sans);
+    font-weight: 700;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+  }
+  /* Radial evergreen vignette for dark screens */
+  .bg-evergreen-glow {
+    background:
+      radial-gradient(120% 70% at 50% 0%, #165040 0%, rgba(15, 61, 46, 0) 60%),
+      radial-gradient(120% 80% at 50% 110%, #0a2e22 0%, rgba(10, 46, 34, 0) 60%),
+      var(--color-evergreen);
+  }
+  .gold-shimmer {
+    background: linear-gradient(100deg, #d4a84b 0%, #d4a84b 35%, #fff3cf 50%, #d4a84b 65%, #d4a84b 100%);
+    background-size: 250% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: shimmer 2.6s ease-in-out infinite;
+  }
+  .pulse-pill {
+    animation: pulse-pill 1s ease-in-out infinite;
+  }
+}
+
+@keyframes shimmer {
+  0% { background-position: 120% 0; }
+  100% { background-position: -120% 0; }
+}
+@keyframes pulse-pill {
+  0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(179, 32, 46, 0.55); }
+  50% { transform: scale(1.045); box-shadow: 0 0 0 14px rgba(179, 32, 46, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gold-shimmer { animation: none; background-position: 50% 0; }
+  .pulse-pill { animation: none; }
+  *, *::before, *::after { scroll-behavior: auto !important; }
+}
+
+/* Prize headline sizes scale with the phone's content width (container units). */
+.prize-xl {
+  font-size: 64px;
+  font-size: min(19cqw, 78px);
+  line-height: 0.95;
+}
+.prize-jackpot {
+  font-size: 50px;
+  font-size: min(14.6cqw, 62px);
+  line-height: 1;
+}
